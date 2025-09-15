@@ -1,7 +1,8 @@
-import { NgModule } from '@angular/core';
+import { NgModule, Injector, DoBootstrap } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
+import { createCustomElement } from '@angular/elements';
+import { CommonModule } from '@angular/common';
 
-import { AppRoutingModule } from './app-routing.module';
 import { AppComponent } from './app.component';
 
 @NgModule({
@@ -10,9 +11,26 @@ import { AppComponent } from './app.component';
   ],
   imports: [
     BrowserModule,
-    AppRoutingModule
+    CommonModule
   ],
   providers: [],
-  bootstrap: [AppComponent]
+  bootstrap: []  // 👈 empty bootstrap
 })
-export class AppModule { }
+export class AppModule implements DoBootstrap {
+  constructor(private injector: Injector) {}
+
+  ngDoBootstrap(): void {
+    const elementName = 'test-management-mfe';
+    
+    // Check if already defined to avoid the error you mentioned
+    if (!customElements.get(elementName)) {
+      const element = createCustomElement(AppComponent, {
+        injector: this.injector
+      });
+      customElements.define(elementName, element);
+      console.log(`${elementName} custom element defined successfully`);
+    } else {
+      console.log(`${elementName} already defined`);
+    }
+  }
+}
