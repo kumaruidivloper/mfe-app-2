@@ -1,5 +1,6 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, NgZone } from '@angular/core';
 import { Subscription } from 'rxjs';
+import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 
 declare const window: any;
 @Component({
@@ -9,7 +10,7 @@ declare const window: any;
 })
 export class AppComponent {
   title = 'test-management-mfe';
-
+  testUser: any;
   users: any[] = [];
   currentTheme = 'light';
   MessageFromHost: any = null;
@@ -18,11 +19,21 @@ export class AppComponent {
   private subscriptions: Subscription[] = [];
   private messageBus: any;
 
+    myForm: FormGroup;
+
 
   constructor(
     private cdr: ChangeDetectorRef,
-    private ngZone: NgZone
-  ) {}
+    private ngZone: NgZone,
+    private fb: FormBuilder
+  ) {
+    this.myForm = this.fb.group({
+      firstName: ['', Validators.required],
+      lastName: ['', Validators.required],
+      gender: ['', Validators.required],
+      dob: ['', Validators.required]
+    });
+  }
 
   ngOnInit() {
     this.messageBus = (window as any).messageBus;
@@ -36,6 +47,18 @@ export class AppComponent {
         component: 'TestManagement',
         version: '2.0.0'
       }, 'mfe');
+      setTimeout(() => {
+        // Convert DOB format
+  const [day, month, year] = this.testUser.DOB.split('/');
+  const formattedDOB = `${year}-${month}-${day}`;
+        this.myForm.patchValue({
+      firstName: this.testUser.Firstname,
+      lastName: this.testUser.LastName,
+      gender: this.testUser.Gender,
+      dob: formattedDOB
+      })
+      
+    }, 500);
     } else {
       console.error('MessageBus not available');
     }
@@ -58,8 +81,13 @@ export class AppComponent {
 
     // Listen for data responses
     const dataResponseSubscription = this.messageBus.on('DATA_RESPONSE').subscribe((event: any) => {
+      console.log('newItem:' + event.payload.requestId)
       if (event.payload.requestId === 'user-list') {
         this.users = event.payload.data.users;
+        this.loading = false;
+        this.cdr.detectChanges();
+      } else {
+        this.testUser = event.payload.data.testUser;
         this.loading = false;
         this.cdr.detectChanges();
       }
@@ -83,9 +111,44 @@ export class AppComponent {
   requestUserData() {
     this.loading = false;
     this.messageBus.emit('REQUEST_DATA', {
-      requestId: 'user-list',
-      type: 'users'
+      requestId: 'test-user-list',
+      type: 'test-users'
     }, 'mfe');
     this.cdr.detectChanges();
   }
+
+onSubmit() {
+  if (this.myForm.valid) {
+    // Extract form values
+    const formValue = this.myForm.value;
+
+    // Convert DOB from YYYY-MM-DD → DD/MM/YYYY
+    let formattedDOB = formValue.dob;
+    if (formattedDOB) {
+      const [year, month, day] = formattedDOB.split('-');
+      formattedDOB = `${day}/${month}/${year}`;
+    }
+
+    // Build updated user object
+    const updatedUser = {
+      ...formValue,
+      dob: formattedDOB
+    };
+
+    console.log('✅ Form Submitted:', updatedUser);
+
+    // Notify host about user addition/update
+    this.messageBus.emit(
+      'TEST_USER_UPDATED',
+      { user: updatedUser },
+      'mfe'
+    );
+
+  } else {
+    console.warn('⚠️ Please fill all required fields');
+  }
+}
+
+
+  
 }
