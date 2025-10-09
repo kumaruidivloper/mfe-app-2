@@ -48,13 +48,14 @@ export class AppComponent {
         version: '2.0.0'
       }, 'mfe');
       setTimeout(() => {
+        console.log(this.testUser)
         // Convert DOB format
-  const [day, month, year] = this.testUser.DOB.split('/');
+  const [day, month, year] = this.testUser.dob.split('/');
   const formattedDOB = `${year}-${month}-${day}`;
         this.myForm.patchValue({
-      firstName: this.testUser.Firstname,
-      lastName: this.testUser.LastName,
-      gender: this.testUser.Gender,
+      firstName: this.testUser.firstName,
+      lastName: this.testUser.lastName,
+      gender: this.testUser.gender,
       dob: formattedDOB
       })
       
@@ -136,6 +137,7 @@ onSubmit() {
     };
 
     console.log('✅ Form Submitted:', updatedUser);
+    localStorage.setItem('formSubmit', JSON.stringify(updatedUser));
 
     // Notify host about user addition/update
     this.messageBus.emit(
