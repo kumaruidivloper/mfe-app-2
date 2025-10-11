@@ -1,6 +1,7 @@
 import { Component, OnInit, OnDestroy, ChangeDetectorRef, NgZone } from '@angular/core';
-import { Subscription } from 'rxjs';
+import { Subject, Subscription, takeUntil } from 'rxjs';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { MockApiService } from './services/mock-api.service';
 
 declare const window: any;
 @Component({
@@ -18,14 +19,15 @@ export class AppComponent {
   loading = false;
   private subscriptions: Subscription[] = [];
   private messageBus: any;
-
-    myForm: FormGroup;
+  private destroy$ = new Subject<void>();
+  myForm: FormGroup;
 
 
   constructor(
     private cdr: ChangeDetectorRef,
     private ngZone: NgZone,
-    private fb: FormBuilder
+    private fb: FormBuilder,
+    private mockApiService: MockApiService
   ) {
     this.myForm = this.fb.group({
       firstName: ['', Validators.required],
@@ -48,18 +50,30 @@ export class AppComponent {
         version: '2.0.0'
       }, 'mfe');
       setTimeout(() => {
-        console.log(this.testUser)
-        // Convert DOB format
-  const [day, month, year] = this.testUser.dob.split('/');
-  const formattedDOB = `${year}-${month}-${day}`;
-        this.myForm.patchValue({
-      firstName: this.testUser.firstName,
-      lastName: this.testUser.lastName,
-      gender: this.testUser.gender,
-      dob: formattedDOB
-      })
-      
-    }, 500);
+  console.log('📅 Raw DOB:', this.testUser.dob);
+
+  let formattedDOB = '';
+
+  if (this.testUser?.dob) {
+    if (this.testUser.dob.includes('/')) {
+      // Format: DD/MM/YYYY → convert to YYYY-MM-DD
+      const [day, month, year] = this.testUser.dob.split('/');
+      formattedDOB = `${year}-${month}-${day}`;
+    } else if (this.testUser.dob.includes('-')) {
+      // Format: already YYYY-MM-DD → use as is
+      formattedDOB = this.testUser.dob;
+    }
+  }
+
+  this.myForm.patchValue({
+    firstName: this.testUser.firstName || '',
+    lastName: this.testUser.lastName || '',
+    gender: this.testUser.gender || '',
+    dob: formattedDOB || ''
+  });
+
+  console.log('✅ Patched DOB:', formattedDOB);
+}, 500);
     } else {
       console.error('MessageBus not available');
     }
@@ -88,7 +102,8 @@ export class AppComponent {
         this.loading = false;
         this.cdr.detectChanges();
       } else {
-        this.testUser = event.payload.data.testUser;
+        console.log('message event to load the data in the form::::' + event.payload.data.dob)
+        this.testUser = event.payload.data;
         this.loading = false;
         this.cdr.detectChanges();
       }
@@ -137,20 +152,83 @@ onSubmit() {
     };
 
     console.log('✅ Form Submitted:', updatedUser);
-    localStorage.setItem('formSubmit', JSON.stringify(updatedUser));
-
+    //localStorage.setItem('formSubmit', JSON.stringify(updatedUser));
+    this.submitForm();
     // Notify host about user addition/update
-    this.messageBus.emit(
-      'TEST_USER_UPDATED',
-      { user: updatedUser },
-      'mfe'
-    );
+    // this.messageBus.emit(
+    //   'TEST_USER_UPDATED',
+    //   { user: updatedUser },
+    //   'mfe'
+    // );
 
   } else {
     console.warn('⚠️ Please fill all required fields');
   }
 }
 
+saveFormData() {
+   let tempForm = this.myForm.value;
+    this.mockApiService
+      .saveUserData(tempForm)
+      .pipe(
+        takeUntil(this.destroy$),
+      )
+      .subscribe({
+        next: (savedData) => {
+          console.log('form submitted successfully!',savedData);
+           this.messageBus.emit(
+            'TEST_USER_UPDATED',
+            { user: savedData },
+            'mfe'
+          );
+        },
+        error: (error) => {
+          console.error("Error submitting form:", error);
+        },
+      });
+}
+
+updateFormData() {
+   let tempForm = this.myForm.value;
+    this.mockApiService
+      .updateUserData(tempForm, 1)
+      .pipe(
+        takeUntil(this.destroy$),
+      )
+      .subscribe({
+        next: (savedData) => {
+          console.log('form submitted successfully!',savedData);
+           this.messageBus.emit(
+            'TEST_USER_UPDATED',
+            { user: savedData },
+            'mfe'
+          );
+        },
+        error: (error) => {
+          console.error("Error submitting form:", error);
+        },
+      });
+}
+
+
+ private submitForm(): void {
+    this.mockApiService
+      .checkIfFormExists()
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (response: any) => {
+          console.log(response);
+          if (response.length > 0) {
+            this.updateFormData();
+          } else {
+            this.saveFormData();
+          }
+        },
+        error: (error) => {
+          console.error("Error loading saved form state:", error);
+        },
+      });
+  }
 
   
 }
